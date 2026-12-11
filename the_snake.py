@@ -1,12 +1,15 @@
 from random import choice, randint
 
-import pygame
+import pygame as pg
 
 # Константы для размеров поля и сетки:
 SCREEN_WIDTH, SCREEN_HEIGHT = 640, 480
 GRID_SIZE = 20
 GRID_WIDTH = SCREEN_WIDTH // GRID_SIZE
 GRID_HEIGHT = SCREEN_HEIGHT // GRID_SIZE
+
+# Координаты центра экрана:
+CENTER_POSITION = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
 
 # Направления движения:
 UP = (0, -1)
@@ -38,91 +41,130 @@ STONE_MIN_SIZE = 1
 STONE_MAX_SIZE = 3
 
 # Настройка игрового окна:
-screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), 0, 32)
+screen = pg.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), 0, 32)
 
 # Заголовок окна игрового поля:
-pygame.display.set_caption('Змейка')
+pg.display.set_caption('Змейка')
 
 # Настройка времени:
-clock = pygame.time.Clock()
+clock = pg.time.Clock()
 
 
 class GameObject:
     """Базовый класс для игровых объектов."""
 
-    def __init__(self):
-        """Инициализирует позицию объекта в центре экрана."""
-        self.position = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
-        self.body_color = None
+    def __init__(
+        self,
+        body_color=None,
+        border_color=BORDER_COLOR,
+        position=CENTER_POSITION,
+    ):
+        """
+        Инициализирует базовые атрибуты игрового объекта.
+
+        Args:
+            body_color: RGB-кортеж цвета объекта.
+            border_color: RGB-кортеж цвета границы ячейки.
+            position: начальная позиция объекта, по умолчанию центр экрана.
+        """
+        self.position = position
+        self.body_color = body_color
+        self.border_color = border_color
+
+    def draw_cell(self, position, color):
+        """
+        Рисует одну клетку сетки с рамкой по координатам position.
+
+        Args:
+            position: координаты (x, y) верхнего левого угла клетки.
+            color: RGB-кортеж цвета заливки.
+        """
+        rect = pg.Rect(position, (GRID_SIZE, GRID_SIZE))
+        pg.draw.rect(screen, color, rect)
+        pg.draw.rect(screen, self.border_color, rect, 1)
 
     def draw(self):
-        """Отвечает за отрисовку объекта. Переопределяется в наследниках."""
-        pass
+        """Отвечает за отрисовку объекта. Реализуется в наследниках."""
+        raise NotImplementedError(
+            "Метод draw должен быть реализован в дочернем классе."
+        )
 
 
 class Apple(GameObject):
     """Класс яблока: хранит позицию и умеет рисоваться."""
 
-    def __init__(self):
-        """Инициализирует яблоко красного цвета в случайной точке поля."""
-        super().__init__()
-        self.body_color = APPLE_COLOR
-        self.randomize_position()
-
-    def randomize_position(self, occupied=None):
+    def __init__(self, occupied=()):
         """
-        Устанавливает случайную позицию яблока в пределах поля.
+        Инициализирует яблоко красного цвета в случайной свободной точке.
 
         Args:
-            occupied: список занятых клеток, куда яблоко не должно попасть.
+            occupied: последовательность занятых клеток, куда яблоко
+                не должно попасть.
+        """
+        super().__init__(APPLE_COLOR)
+        self.randomize_position(occupied)
+
+    def randomize_position(self, occupied=()):
+        """
+        Устанавливает случайную позицию, не занятую объектами из occupied.
+
+        Args:
+            occupied: последовательность координат, которые нужно исключить.
         """
         while True:
-            position = (
+            self.position = (
                 randint(0, GRID_WIDTH - 1) * GRID_SIZE,
                 randint(0, GRID_HEIGHT - 1) * GRID_SIZE,
             )
-            if occupied is None or position not in occupied:
-                self.position = position
+            if self.position not in occupied:
                 return
 
     def draw(self):
         """Отрисовывает яблоко на игровом поле."""
-        rect = pygame.Rect(self.position, (GRID_SIZE, GRID_SIZE))
-        pygame.draw.rect(screen, self.body_color, rect)
-        pygame.draw.rect(screen, BORDER_COLOR, rect, 1)
+        self.draw_cell(self.position, self.body_color)
 
 
 class Stone(GameObject):
     """Класс камня-препятствия: занимает несколько клеток поля."""
 
-    def __init__(self):
-        """Инициализирует камень серого цвета в случайной точке поля."""
-        super().__init__()
-        self.body_color = STONE_COLOR
-        self.cells = []
-        self.randomize_position()
+    def __init__(self, occupied=()):
+        """
+        Инициализирует камень серого цвета в случайной свободной точке.
 
-    def randomize_position(self):
-        """Устанавливает случайную позицию и размер камня."""
-        width = randint(STONE_MIN_SIZE, STONE_MAX_SIZE)
-        height = randint(STONE_MIN_SIZE, STONE_MAX_SIZE)
-        max_x = GRID_WIDTH - width
-        max_y = GRID_HEIGHT - height
-        start_x = randint(0, max_x) * GRID_SIZE
-        start_y = randint(0, max_y) * GRID_SIZE
-        self.position = (start_x, start_y)
-        self.cells = [
-            (start_x + dx * GRID_SIZE, start_y + dy * GRID_SIZE)
-            for dx in range(width)
-            for dy in range(height)
-        ]
+        Args:
+            occupied: последовательность занятых клеток.
+        """
+        super().__init__(STONE_COLOR)
+        self.cells = []
+        self.randomize_position(occupied)
+
+    def randomize_position(self, occupied=()):
+        """
+        Устанавливает случайную позицию и размер камня.
+
+        Args:
+            occupied: последовательность координат, которые нужно исключить.
+        """
+        while True:
+            width = randint(STONE_MIN_SIZE, STONE_MAX_SIZE)
+            height = randint(STONE_MIN_SIZE, STONE_MAX_SIZE)
+            max_x = GRID_WIDTH - width
+            max_y = GRID_HEIGHT - height
+            start_x = randint(0, max_x) * GRID_SIZE
+            start_y = randint(0, max_y) * GRID_SIZE
+            self.position = (start_x, start_y)
+            self.cells = [
+                (start_x + dx * GRID_SIZE, start_y + dy * GRID_SIZE)
+                for dx in range(width)
+                for dy in range(height)
+            ]
+            if all(cell not in occupied for cell in self.cells):
+                return
 
     def draw(self):
         """Отрисовывает все клетки камня на игровом поле."""
         for cell in self.cells:
-            rect = pygame.Rect(cell, (GRID_SIZE, GRID_SIZE))
-            pygame.draw.rect(screen, self.body_color, rect)
-            pygame.draw.rect(screen, BORDER_COLOR, rect, 1)
+            self.draw_cell(cell, self.body_color)
 
 
 class Snake(GameObject):
@@ -130,12 +172,11 @@ class Snake(GameObject):
 
     def __init__(self):
         """Инициализирует змейку: длину, позиции, направление и цвет."""
-        super().__init__()
+        super().__init__(SNAKE_COLOR)
         self.length = 1
         self.positions = [self.position]
         self.direction = RIGHT
         self.next_direction = None
-        self.body_color = SNAKE_COLOR
         self.last = None
 
     def get_head_position(self):
@@ -170,22 +211,19 @@ class Snake(GameObject):
     def draw(self):
         """Отрисовывает все сегменты змейки и затирает след хвоста."""
         for position in self.positions[:-1]:
-            rect = pygame.Rect(position, (GRID_SIZE, GRID_SIZE))
-            pygame.draw.rect(screen, self.body_color, rect)
-            pygame.draw.rect(screen, BORDER_COLOR, rect, 1)
+            self.draw_cell(position, self.body_color)
 
-        head_rect = pygame.Rect(self.positions[0], (GRID_SIZE, GRID_SIZE))
-        pygame.draw.rect(screen, self.body_color, head_rect)
-        pygame.draw.rect(screen, BORDER_COLOR, head_rect, 1)
+        head_position = self.get_head_position()
+        self.draw_cell(head_position, self.body_color)
 
         if self.last:
-            last_rect = pygame.Rect(self.last, (GRID_SIZE, GRID_SIZE))
-            pygame.draw.rect(screen, BOARD_BACKGROUND_COLOR, last_rect)
+            last_rect = pg.Rect(self.last, (GRID_SIZE, GRID_SIZE))
+            pg.draw.rect(screen, BOARD_BACKGROUND_COLOR, last_rect)
 
     def reset(self):
         """Сбрасывает змейку в начальное состояние."""
         self.length = 1
-        self.positions = [(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)]
+        self.positions = [self.position]
         self.direction = choice((UP, DOWN, LEFT, RIGHT))
         self.next_direction = None
         self.last = None
@@ -198,49 +236,48 @@ def handle_keys(game_object):
     Args:
         game_object: объект змейки, чьё направление нужно изменить.
     """
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            pygame.quit()
+    for event in pg.event.get():
+        if event.type == pg.QUIT:
+            pg.quit()
             raise SystemExit
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_UP and game_object.direction != DOWN:
+        elif event.type == pg.KEYDOWN:
+            if event.key == pg.K_UP and game_object.direction != DOWN:
                 game_object.next_direction = UP
-            elif event.key == pygame.K_DOWN and game_object.direction != UP:
+            elif event.key == pg.K_DOWN and game_object.direction != UP:
                 game_object.next_direction = DOWN
-            elif event.key == pygame.K_LEFT and game_object.direction != RIGHT:
+            elif event.key == pg.K_LEFT and game_object.direction != RIGHT:
                 game_object.next_direction = LEFT
-            elif event.key == pygame.K_RIGHT and game_object.direction != LEFT:
+            elif event.key == pg.K_RIGHT and game_object.direction != LEFT:
                 game_object.next_direction = RIGHT
 
 
 def get_occupied_cells(snake, stones):
-    """Возвращает множество клеток, занятых змейкой и камнями."""
+    """
+    Возвращает множество клеток, занятых змейкой и камнями.
+
+    Args:
+        snake: объект змейки.
+        stones: список камней.
+
+    Returns:
+        set[tuple[int, int]]: занятые координаты клеток.
+    """
     occupied = set(snake.positions)
     for stone in stones:
         occupied.update(stone.cells)
     return occupied
 
 
-def create_stones():
-    """Создаёт камни так, чтобы они не пересекались друг с другом."""
-    stones = []
-    occupied = set()
-    while len(stones) < STONES_COUNT:
-        stone = Stone()
-        if occupied.isdisjoint(stone.cells):
-            stones.append(stone)
-            occupied.update(stone.cells)
-    return stones
-
-
 def main():
     """Основной игровой цикл."""
-    pygame.init()
+    pg.init()
 
     snake = Snake()
-    stones = create_stones()
-    apple = Apple()
-    apple.randomize_position(get_occupied_cells(snake, stones))
+    stones = []
+    for _ in range(STONES_COUNT):
+        stones.append(Stone(get_occupied_cells(snake, stones)))
+
+    apple = Apple(get_occupied_cells(snake, stones))
 
     while True:
         clock.tick(SPEED)
@@ -250,26 +287,28 @@ def main():
         snake.move()
 
         head = snake.get_head_position()
+        hit_self = head in snake.positions[1:]
+        hit_stone = any(head in stone.cells for stone in stones)
 
-        snake_collision = head in snake.positions[1:]
-        stone_collision = any(head in stone.cells for stone in stones)
-
-        if snake_collision or stone_collision:
+        if hit_self or hit_stone:
             snake.reset()
-            stones = create_stones()
-            apple.randomize_position(get_occupied_cells(snake, stones))
+            for stone in stones:
+                stone.randomize_position(get_occupied_cells(snake, stones))
+            occupied = get_occupied_cells(snake, stones)
+            apple.randomize_position(occupied)
             screen.fill(BOARD_BACKGROUND_COLOR)
             continue
 
         if head == apple.position:
             snake.length += 1
-            apple.randomize_position(get_occupied_cells(snake, stones))
+            occupied = get_occupied_cells(snake, stones)
+            apple.randomize_position(occupied)
 
         for stone in stones:
             stone.draw()
         apple.draw()
         snake.draw()
-        pygame.display.update()
+        pg.display.update()
 
 
 if __name__ == '__main__':
