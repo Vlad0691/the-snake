@@ -57,7 +57,6 @@ class GameObject:
         self,
         body_color=None,
         border_color=BORDER_COLOR,
-        position=CENTER_POSITION,
     ):
         """
         Инициализирует базовые атрибуты игрового объекта.
@@ -65,22 +64,20 @@ class GameObject:
         Args:
             body_color: RGB-кортеж цвета объекта.
             border_color: RGB-кортеж цвета границы ячейки.
-            position: начальная позиция объекта, по умолчанию центр экрана.
         """
-        self.position = position
+        self.position = CENTER_POSITION
         self.body_color = body_color
         self.border_color = border_color
 
-    def draw_cell(self, position, color):
+    def draw_cell(self, position):
         """
         Рисует одну клетку сетки с рамкой по координатам position.
 
         Args:
             position: координаты (x, y) верхнего левого угла клетки.
-            color: RGB-кортеж цвета заливки.
         """
         rect = pg.Rect(position, (GRID_SIZE, GRID_SIZE))
-        pg.draw.rect(screen, color, rect)
+        pg.draw.rect(screen, self.body_color, rect)
         pg.draw.rect(screen, self.border_color, rect, 1)
 
     def draw(self):
@@ -93,18 +90,25 @@ class GameObject:
 class Apple(GameObject):
     """Класс яблока: хранит позицию и умеет рисоваться."""
 
-    def __init__(self, occupied=()):
+    def __init__(
+        self,
+        body_color=APPLE_COLOR,
+        border_color=BORDER_COLOR,
+        occupied=(CENTER_POSITION,),
+    ):
         """
-        Инициализирует яблоко красного цвета в случайной свободной точке.
+        Инициализирует яблоко в случайной свободной точке.
 
         Args:
+            body_color: RGB-кортеж цвета яблока.
+            border_color: RGB-кортеж цвета границы ячейки.
             occupied: последовательность занятых клеток, куда яблоко
                 не должно попасть.
         """
-        super().__init__(APPLE_COLOR)
+        super().__init__(body_color, border_color)
         self.randomize_position(occupied)
 
-    def randomize_position(self, occupied=()):
+    def randomize_position(self, occupied):
         """
         Устанавливает случайную позицию, не занятую объектами из occupied.
 
@@ -121,24 +125,31 @@ class Apple(GameObject):
 
     def draw(self):
         """Отрисовывает яблоко на игровом поле."""
-        self.draw_cell(self.position, self.body_color)
+        self.draw_cell(self.position)
 
 
 class Stone(GameObject):
     """Класс камня-препятствия: занимает несколько клеток поля."""
 
-    def __init__(self, occupied=()):
+    def __init__(
+        self,
+        body_color=STONE_COLOR,
+        border_color=BORDER_COLOR,
+        occupied=(CENTER_POSITION,),
+    ):
         """
-        Инициализирует камень серого цвета в случайной свободной точке.
+        Инициализирует камень в случайной свободной точке.
 
         Args:
+            body_color: RGB-кортеж цвета камня.
+            border_color: RGB-кортеж цвета границы ячейки.
             occupied: последовательность занятых клеток.
         """
-        super().__init__(STONE_COLOR)
+        super().__init__(body_color, border_color)
         self.cells = []
         self.randomize_position(occupied)
 
-    def randomize_position(self, occupied=()):
+    def randomize_position(self, occupied):
         """
         Устанавливает случайную позицию и размер камня.
 
@@ -164,15 +175,25 @@ class Stone(GameObject):
     def draw(self):
         """Отрисовывает все клетки камня на игровом поле."""
         for cell in self.cells:
-            self.draw_cell(cell, self.body_color)
+            self.draw_cell(cell)
 
 
 class Snake(GameObject):
     """Класс змейки: движение, рост, отрисовка, сброс."""
 
-    def __init__(self):
-        """Инициализирует змейку: длину, позиции, направление и цвет."""
-        super().__init__(SNAKE_COLOR)
+    def __init__(
+        self,
+        body_color=SNAKE_COLOR,
+        border_color=BORDER_COLOR,
+    ):
+        """
+        Инициализирует змейку: длину, позиции, направление и цвет.
+
+        Args:
+            body_color: RGB-кортеж цвета змейки.
+            border_color: RGB-кортеж цвета границы ячейки.
+        """
+        super().__init__(body_color, border_color)
         self.length = 1
         self.positions = [self.position]
         self.direction = RIGHT
@@ -203,18 +224,19 @@ class Snake(GameObject):
             (head_y + dy * GRID_SIZE) % SCREEN_HEIGHT,
         )
         self.positions.insert(0, new_head)
-        if len(self.positions) > self.length:
-            self.last = self.positions.pop()
-        else:
-            self.last = None
+        self.last = (
+            self.positions.pop()
+            if len(self.positions) > self.length
+            else None
+        )
 
     def draw(self):
         """Отрисовывает все сегменты змейки и затирает след хвоста."""
         for position in self.positions[:-1]:
-            self.draw_cell(position, self.body_color)
+            self.draw_cell(position)
 
         head_position = self.get_head_position()
-        self.draw_cell(head_position, self.body_color)
+        self.draw_cell(head_position)
 
         if self.last:
             last_rect = pg.Rect(self.last, (GRID_SIZE, GRID_SIZE))
@@ -275,9 +297,9 @@ def main():
     snake = Snake()
     stones = []
     for _ in range(STONES_COUNT):
-        stones.append(Stone(get_occupied_cells(snake, stones)))
+        stones.append(Stone(occupied=get_occupied_cells(snake, stones)))
 
-    apple = Apple(get_occupied_cells(snake, stones))
+    apple = Apple(occupied=get_occupied_cells(snake, stones))
 
     while True:
         clock.tick(SPEED)
@@ -293,7 +315,9 @@ def main():
         if hit_self or hit_stone:
             snake.reset()
             for stone in stones:
-                stone.randomize_position(get_occupied_cells(snake, stones))
+                stone.randomize_position(
+                    get_occupied_cells(snake, stones)
+                )
             occupied = get_occupied_cells(snake, stones)
             apple.randomize_position(occupied)
             screen.fill(BOARD_BACKGROUND_COLOR)
